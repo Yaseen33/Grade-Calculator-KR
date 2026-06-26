@@ -224,6 +224,7 @@
   .grade-C { background: #fff7e0; color: #e67700; }
   .grade-D { background: #ffe8e8; color: #c92a2a; }
   .grade-F { background: #f0f0f0; color: #888; }
+  .grade-P { background: #e8f0ff; color: #5c7cfa; }
 
   /* Target GPA */
   .tg-grid {
@@ -465,9 +466,11 @@ function setScale(s) {
 }
 
 function gradeOptions() {
-  return scales[scale].map(g =>
+  const opts = scales[scale].map(g =>
     `<option value="${g.points}">${g.grade} &nbsp;(${g.points})</option>`
   ).join('');
+  // P = Pass: counts credits but excluded from GPA
+  return opts + `<option value="P">P &nbsp;(Pass)</option>`;
 }
 
 function addRow(gradePts = null, credits = '', score = '', courseName = '') {
@@ -518,14 +521,20 @@ function calculate() {
   let scoreCount = 0;
 
   rows.forEach(row => {
-    const gradePoints = parseFloat(row.querySelector('.grade-select').value);
+    const gradeRaw = row.querySelector('.grade-select').value;
+    const gradePoints = parseFloat(gradeRaw);
     const credits = parseFloat(row.querySelector('.credits-input').value);
     const score = parseFloat(row.querySelector('.score-input').value);
 
-    // GPA calculation: only count rows with valid credit hours > 0
-    if (!isNaN(credits) && credits > 0 && !isNaN(gradePoints)) {
-      totalWeightedPoints += gradePoints * credits;
-      totalCredits += credits;
+    // GPA calculation: skip P grade (Pass) — counts credits but not toward GPA
+    if (!isNaN(credits) && credits > 0) {
+      if (gradeRaw !== 'P' && !isNaN(gradePoints)) {
+        totalWeightedPoints += gradePoints * credits;
+        totalCredits += credits;
+      } else if (gradeRaw === 'P') {
+        // P counts toward total displayed credits only
+        totalCredits += credits;
+      }
     }
     // Average score: count all rows that have a score entered
     if (!isNaN(score) && row.querySelector('.score-input').value !== '') {
@@ -534,10 +543,21 @@ function calculate() {
     }
   });
 
-  // Weighted GPA = Σ(points × credits) / Σ(credits)
-  const gpa = totalCredits > 0 ? (totalWeightedPoints / totalCredits) : 0;
+  // Weighted GPA = Σ(points × credits) / Σ(credits) — P rows excluded from numerator & denominator
+  const gpaCredits = (() => {
+    let wp = 0, wc = 0;
+    document.querySelectorAll('.row').forEach(row => {
+      const gradeRaw = row.querySelector('.grade-select').value;
+      const gradePoints = parseFloat(gradeRaw);
+      const credits = parseFloat(row.querySelector('.credits-input').value);
+      if (!isNaN(credits) && credits > 0 && gradeRaw !== 'P' && !isNaN(gradePoints)) {
+        wp += gradePoints * credits; wc += credits;
+      }
+    });
+    return wc > 0 ? wp / wc : 0;
+  })();
 
-  document.getElementById('gpaVal').textContent = gpa.toFixed(2);
+  document.getElementById('gpaVal').textContent = gpaCredits.toFixed(2);
   document.getElementById('creditsVal').textContent = totalCredits % 1 === 0
     ? totalCredits.toString()
     : totalCredits.toFixed(1);
